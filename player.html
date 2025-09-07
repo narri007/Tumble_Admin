@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Player Tambola Ticket</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    max-width: 320px;
+    margin: auto;
+    padding: 1em;
+    color: #333;
+  }
+  h1 {
+    text-align: center;
+    margin-bottom: 1em;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    user-select: none;
+  }
+  td {
+    border: 1px solid #ddd;
+    width: 11.11%;
+    height: 40px;
+    text-align: center;
+    vertical-align: middle;
+    font-weight: 500;
+    font-size: 1.1em;
+    cursor: pointer;
+    transition: background-color 0.3s, color 0.3s;
+  }
+  td.empty {
+    background: #f9f9f9;
+    cursor: default;
+  }
+  td.marked {
+    background: #4a90e2;
+    color: white;
+    font-weight: bold;
+  }
+  #patternsStatus {
+    margin-top: 20px;
+    text-align: center;
+    font-size: 0.9em;
+  }
+  #patternsStatus b {
+    color: #219653;
+  }
+</style>
+</head>
+<body>
+
+<h1>Your Tambola Ticket</h1>
+
+<div id="ticketContainer">Loading ticket...</div>
+<div id="patternsStatus"></div>
+
+<script>
+  const ROWS = 3;
+  const COLS = 9;
+  const NUMBERS_PER_ROW = 5;
+
+  const WINNING_PATTERNS = [
+    { name: "Early Five", description: "First 5 numbers marked anywhere on the ticket" },
+    { name: "Top Line", description: "All 5 numbers in the top row marked" },
+    { name: "Middle Line", description: "All 5 numbers in the middle row marked" },
+    { name: "Bottom Line", description: "All 5 numbers in the bottom row marked" },
+    { name: "Four Corners", description: "First and last numbers of top and bottom rows marked" },
+    { name: "Full House", description: "All 15 numbers on the ticket marked" },
+    { name: "First Half", description: "All numbers from 1 to 45 marked" },
+    { name: "Second Half", description: "All numbers from 46 to 90 marked" },
+    { name: "Couples", description: "Any two horizontally adjacent pairs marked" }
+  ];
+
+  function getQueryParam(param) {
+    const params = new URLSearchParams(window.location.search);
+    return params.get(param);
+  }
+
+  function decodeTicket(encoded) {
+    try {
+      const json = atob(encoded);
+      return JSON.parse(json);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function renderTicket(ticket) {
+    if (!ticket) {
+      return '<p>Invalid or missing ticket data.</p>';
+    }
+    const container = document.getElementById("ticketContainer");
+    container.innerHTML = "";
+
+    const table = document.createElement("table");
+    ticket.forEach(row => {
+      const tr = document.createElement("tr");
+      row.forEach(num => {
+        const td = document.createElement("td");
+        if (num === null) {
+          td.classList.add("empty");
+          td.textContent = "";
+          td.style.cursor = "default";
+        } else {
+          td.textContent = num;
+          td.dataset.number = num;
+          td.addEventListener("click", () => {
+            td.classList.toggle("marked");
+            checkPatterns();
+          });
+        }
+        tr.appendChild(td);
+      });
+      table.appendChild(tr);
+    });
+    container.appendChild(table);
+
+    const patternsDiv = document.getElementById("patternsStatus");
+    patternsDiv.innerHTML = "";
+  }
+
+  function checkPatterns() {
+    const container = document.getElementById("ticketContainer");
+    const tdCells = container.querySelectorAll("td:not(.empty)");
+    const markedCells = Array.from(tdCells).filter(td => td.classList.contains("marked"));
+
+    const trs = container.querySelectorAll("tr");
+
+    const patternResults = {};
+
+    patternResults["Early Five"] = markedCells.length >= 5;
+
+    let topLineMarked = true;
+    let topLineCount = 0;
+    for(let c=0; c<COLS; c++) {
+      const td = trs[0].children[c];
+      if (!td.classList.contains("empty")) {
+        if (!td.classList.contains("marked")) topLineMarked = false;
+        else topLineCount++;
+      }
+    }
+    patternResults["Top Line"] = topLineMarked && topLineCount === NUMBERS_PER_ROW;
+
+    let midLineMarked = true;
+    let midLineCount = 0;
+    for(let c=0; c<COLS; c++) {
+      const td = trs[1].children[c];
+      if (!td.classList.contains("empty")) {
+        if (!td.classList.contains("marked")) midLineMarked = false;
+        else midLineCount++;
+      }
+    }
+    patternResults["Middle Line"] = midLineMarked && midLineCount === NUMBERS_PER_ROW;
+
+    let bottomLineMarked = true;
+    let bottomLineCount = 0;
+    for(let c=0; c<COLS; c++) {
+      const td = trs[2].children[c];
+      if (!td.classList.contains("empty")) {
+        if (!td.classList.contains("marked")) bottomLineMarked = false;
+        else bottomLineCount++;
+      }
+    }
+    patternResults["Bottom Line"] = bottomLineMarked && bottomLineCount === NUMBERS_PER_ROW;
+
+    const corners = [
+      trs[0].querySelector("td:not(.empty)"),
+      trs[0].children[COLS-1],
+      trs[2].querySelector("td:not(.empty)"),
+      trs[2].children[COLS-1]
+    ];
+    patternResults["Four Corners"] = corners.every(td => td && td.classList.contains("marked"));
+
+    patternResults["Full House"] = markedCells.length === 15;
+
+    let firstHalfMarked = true;
+    for(let num = 1; num <= 45; num++) {
+      const td = Array.from(tdCells).find(td => parseInt(td.textContent) === num);
+      if (td && !td.classList.contains("marked")) {
+        firstHalfMarked = false;
+        break;
+      }
+    }
+    patternResults["First Half"] = firstHalfMarked;
+
+    let secondHalfMarked = true;
+    for(let num = 46; num <= 90; num++) {
+      const td = Array.from(tdCells).find(td => parseInt(td.textContent) === num);
+      if (td && !td.classList.contains("marked")) {
+        secondHalfMarked = false;
+        break;
+      }
+    }
+    patternResults["Second Half"] = secondHalfMarked;
+
+    let couplesCount = 0;
+    for(let r=0; r<ROWS; r++){
+      for(let c=0; c<COLS-1; c++) {
+        const td1 = trs[r].children[c];
+        const td2 = trs[r].children[c+1];
+        if(!td1.classList.contains("empty") && !td2.classList.contains("empty")){
+          if(td1.classList.contains("marked") && td2.classList.contains("marked")){
+            couplesCount++;
+          }
+        }
+      }
+    }
+    patternResults["Couples"] = couplesCount >= 2;
+
+    updatePatternsStatus(patternResults);
+  }
+
+  function updatePatternsStatus(patternResults) {
+    const statusDiv = document.getElementById("patternsStatus");
+    let html = "<h3>Winning Patterns Status</h3>";
+    WINNING_PATTERNS.forEach(p => {
+      const achieved = patternResults[p.name];
+      html += `<div><b>${p.name}:</b> ${achieved ? '<span style="color:green">Achieved</span>' : '<span style="color:red">Pending</span>'}</div>`;
+    });
+    statusDiv.innerHTML = html;
+  }
+
+  const ticketEncoded = getQueryParam('ticket');
+  const ticket = decodeTicket(ticketEncoded);
+  renderTicket(ticket);
+  checkPatterns();
+
+</script>
+
+</body>
+</html>

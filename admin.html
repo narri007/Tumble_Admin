@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Tambola Ticket Generator</title>
+<style>
+  body { font-family: Arial, sans-serif; max-width: 720px; margin: auto; padding: 1em; }
+  label, input, button { margin: 0.5em 0; display: block; width: 100%; max-width: 200px; }
+  #linksContainer {
+    max-height: 300px;
+    overflow-y: auto;
+    border: 1px solid #ccc;
+    padding: 10px;
+    margin-top: 20px;
+    background: #fafafa;
+  }
+  .link-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px 0;
+    border-bottom: 1px solid #ddd;
+  }
+  .link-item a {
+    flex: 1;
+    text-decoration: none;
+    color: #0645ad;
+    word-break: break-all;
+  }
+  .link-item a:hover {
+    text-decoration: underline;
+  }
+  .copy-btn {
+    margin-left: 10px;
+    padding: 4px 8px;
+    cursor: pointer;
+    border: none;
+    background-color: #4a90e2;
+    color: white;
+    border-radius: 4px;
+    transition: background-color 0.3s;
+  }
+  .copy-btn:hover {
+    background-color: #3a78c2;
+  }
+  #copyAllBtn {
+    margin-top: 10px;
+    padding: 6px 12px;
+    border: none;
+    background-color: #4a90e2;
+    color: white;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background-color 0.3s;
+    max-width: 200px;
+  }
+  #copyAllBtn:hover {
+    background-color: #3a78c2;
+  }
+</style>
+</head>
+<body>
+
+<h1>Tambola Ticket Link Generator</h1>
+
+<label for="ticketCount">Number of Tickets to Generate:</label>
+<input type="number" id="ticketCount" min="1" max="1000" value="5" />
+
+<button id="generateBtn">Generate Tickets & Links</button>
+
+<div id="linksContainer" aria-live="polite" aria-label="Generated ticket links"></div>
+<button id="copyAllBtn">Copy All Links</button>
+
+<script>
+  const ROWS = 3;
+  const COLS = 9;
+  const NUMBERS_PER_TICKET = 15;
+  const NUMBERS_PER_ROW = 5;
+  const COLUMN_RANGES = [
+    [1, 9],
+    [10, 19],
+    [20, 29],
+    [30, 39],
+    [40, 49],
+    [50, 59],
+    [60, 69],
+    [70, 79],
+    [80, 90]
+  ];
+
+  function generateTicket() {
+    const maxAttempts = 50;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const columns = [];
+      for (let i = 0; i < COLS; i++) {
+        const [start, end] = COLUMN_RANGES[i];
+        const nums = [];
+        for (let n = start; n <= end; n++) nums.push(n);
+        columns.push(nums);
+      }
+      const counts = new Array(COLS).fill(1);
+      let total = COLS;
+      while (total < NUMBERS_PER_TICKET) {
+        const idx = Math.floor(Math.random() * COLS);
+        if (counts[idx] < 3) {
+          counts[idx]++;
+          total++;
+        }
+      }
+      const ticket = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+      for (let col = 0; col < COLS; col++) {
+        const shuffled = columns[col].sort(() => 0.5 - Math.random());
+        const chosen = shuffled.slice(0, counts[col]).sort((a,b) => a-b);
+        for (const num of chosen) {
+          let placed = false;
+          const rowOrder = [0, 1, 2].sort(() => 0.5 - Math.random());
+          for (const r of rowOrder) {
+            if (ticket[r].filter(x => x !== null).length !== NUMBERS_PER_ROW) {
+              ticket[r][col] = num;
+              placed = true;
+              break;
+            }
+          }
+          if (!placed) ticket[0][col] = num;
+        }
+      }
+      let valid = true;
+      for (let r = 0; r < ROWS; r++) {
+        if (ticket[r].filter(x => x !== null).length !== NUMBERS_PER_ROW) {
+          valid = false;
+          break;
+        }
+      }
+      if (valid) return ticket;
+    }
+    return Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+  }
+
+  function encodeTicket(ticket) {
+    const json = JSON.stringify(ticket);
+    return btoa(json);
+  }
+
+  const linksContainer = document.getElementById('linksContainer');
+  const copyAllBtn = document.getElementById('copyAllBtn');
+
+  function createLinkElement(url, index) {
+    const div = document.createElement('div');
+    div.className = 'link-item';
+
+    const a = document.createElement('a');
+    a.href = url;
+    a.target = '_blank';
+    a.textContent = `Player Link #${index + 1}`;
+
+    const btn = document.createElement('button');
+    btn.className = 'copy-btn';
+    btn.textContent = 'Copy';
+    btn.addEventListener('click', () => {
+      navigator.clipboard.writeText(url).then(() => {
+        btn.textContent = 'Copied!';
+        setTimeout(() => (btn.textContent = 'Copy'), 1500);
+      });
+    });
+
+    div.appendChild(a);
+    div.appendChild(btn);
+    return div;
+  }
+
+  document.getElementById('generateBtn').addEventListener('click', () => {
+    const count = parseInt(document.getElementById('ticketCount').value);
+    if (isNaN(count) || count < 1 || count > 1000) {
+      alert('Enter a valid number between 1 and 1000');
+      return;
+    }
+    linksContainer.innerHTML = '';
+    const links = [];
+    for (let i = 0; i < count; i++) {
+      const ticket = generateTicket();
+      const encoded = encodeTicket(ticket);
+      const url = `${location.origin}/player.html?ticket=${encoded}`;
+      links.push(url);
+      linksContainer.appendChild(createLinkElement(url, i));
+    }
+  });
+
+  copyAllBtn.addEventListener('click', () => {
+    const allLinks = Array.from(linksContainer.querySelectorAll('a')).map(a => a.href).join('\n');
+    navigator.clipboard.writeText(allLinks).then(() => {
+      copyAllBtn.textContent = 'All Links Copied!';
+      setTimeout(() => (copyAllBtn.textContent = 'Copy All Links'), 2000);
+    });
+  });
+</script>
+
+</body>
+</html>
